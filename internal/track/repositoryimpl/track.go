@@ -1,0 +1,350 @@
+package repositoryimpl
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/go-jet/jet/v2/qrm"
+	"github.com/go-jet/jet/v2/sqlite"
+
+	"kraito/internal/gen/jet/kraito/model"
+	"kraito/internal/gen/jet/kraito/table"
+	"kraito/internal/track"
+	"kraito/pkg/infrastructure/jetdb"
+)
+
+type TrackRepositoryImpl struct {
+	db *jetdb.Jet
+}
+
+func NewTrackRepositoryImpl(db *jetdb.Jet) track.TrackRepository {
+	return &TrackRepositoryImpl{db: db}
+}
+
+func (r *TrackRepositoryImpl) UpsertTrack(ctx context.Context, t *track.Track) error {
+	now := time.Now().UTC().Format("2006-01-02 15:04:05")
+	m := toTrackModel(t)
+	m.CreatedAt = now
+	m.UpdatedAt = now
+
+	stmt := table.Tracks.INSERT(table.Tracks.AllColumns).
+		MODEL(m).
+		ON_CONFLICT(table.Tracks.AudioHash).
+		DO_UPDATE(sqlite.SET(
+			table.Tracks.DurationMs.SET(sqlite.IntegerColumn("excluded.duration_ms")),
+			table.Tracks.UpdatedAt.SET(sqlite.String(now)),
+		))
+
+	_, err := stmt.ExecContext(ctx, r.db.TxOrDB(ctx))
+	if err != nil {
+		return fmt.Errorf("upsert track: %w", err)
+	}
+	return nil
+}
+
+func (r *TrackRepositoryImpl) UpsertTrackFile(ctx context.Context, tf *track.TrackFile) error {
+	now := time.Now().UTC().Format("2006-01-02 15:04:05")
+	m := toTrackFileModel(tf)
+	m.CreatedAt = now
+
+	stmt := table.TrackFiles.INSERT(table.TrackFiles.MutableColumns).
+		MODEL(m).
+		ON_CONFLICT(table.TrackFiles.FilePath).
+		DO_UPDATE(sqlite.SET(
+			table.TrackFiles.AudioHash.SET(sqlite.StringColumn("excluded.audio_hash")),
+			table.TrackFiles.FileName.SET(sqlite.StringColumn("excluded.file_name")),
+			table.TrackFiles.FileSize.SET(sqlite.IntegerColumn("excluded.file_size")),
+			table.TrackFiles.FileModifiedAt.SET(sqlite.StringColumn("excluded.file_modified_at")),
+			table.TrackFiles.Title.SET(sqlite.StringColumn("excluded.title")),
+			table.TrackFiles.Artist.SET(sqlite.StringColumn("excluded.artist")),
+			table.TrackFiles.Album.SET(sqlite.StringColumn("excluded.album")),
+			table.TrackFiles.AlbumArtist.SET(sqlite.StringColumn("excluded.album_artist")),
+			table.TrackFiles.Genre.SET(sqlite.StringColumn("excluded.genre")),
+			table.TrackFiles.Year.SET(sqlite.IntegerColumn("excluded.year")),
+			table.TrackFiles.TrackNumber.SET(sqlite.IntegerColumn("excluded.track_number")),
+			table.TrackFiles.Bpm.SET(sqlite.FloatColumn("excluded.bpm")),
+			table.TrackFiles.Key.SET(sqlite.StringColumn("excluded.key")),
+			table.TrackFiles.Bitrate.SET(sqlite.IntegerColumn("excluded.bitrate")),
+			table.TrackFiles.SampleRate.SET(sqlite.IntegerColumn("excluded.sample_rate")),
+			table.TrackFiles.Channels.SET(sqlite.IntegerColumn("excluded.channels")),
+			table.TrackFiles.Comment.SET(sqlite.StringColumn("excluded.comment")),
+			table.TrackFiles.Label.SET(sqlite.StringColumn("excluded.label")),
+			table.TrackFiles.Remixer.SET(sqlite.StringColumn("excluded.remixer")),
+			table.TrackFiles.HasArtwork.SET(sqlite.IntegerColumn("excluded.has_artwork")),
+		))
+
+	_, err := stmt.ExecContext(ctx, r.db.TxOrDB(ctx))
+	if err != nil {
+		return fmt.Errorf("upsert track file: %w", err)
+	}
+	return nil
+}
+
+func (r *TrackRepositoryImpl) FindByAudioHash(ctx context.Context, audioHash string) (*track.Track, error) {
+	stmt := sqlite.SELECT(
+		table.Tracks.AllColumns,
+	).FROM(
+		table.Tracks,
+	).WHERE(
+		table.Tracks.AudioHash.EQ(sqlite.String(audioHash)),
+	).LIMIT(1)
+
+	var m model.Tracks
+	err := stmt.QueryContext(ctx, r.db.TxOrDB(ctx), &m)
+	if err != nil {
+		if errors.Is(err, qrm.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("find track by audio hash: %w", err)
+	}
+	return toTrackEntity(&m), nil
+}
+
+func (r *TrackRepositoryImpl) Search(ctx context.Context, query string, offset, limit int32) ([]*track.TrackWithFile, error) {
+	pattern := "%" + query + "%"
+	stmt := sqlite.SELECT(
+		table.Tracks.AllColumns,
+		table.TrackFiles.AllColumns,
+	).FROM(
+		table.TrackFiles.INNER_JOIN(table.Tracks,
+			table.TrackFiles.AudioHash.EQ(table.Tracks.AudioHash)),
+	).WHERE(
+		table.TrackFiles.Title.LIKE(sqlite.String(pattern)).OR(
+			table.TrackFiles.Artist.LIKE(sqlite.String(pattern))).OR(
+			table.TrackFiles.Album.LIKE(sqlite.String(pattern))).OR(
+			table.TrackFiles.FileName.LIKE(sqlite.String(pattern))),
+	).ORDER_BY(
+		table.TrackFiles.Artist.ASC(),
+		table.TrackFiles.Title.ASC(),
+	).LIMIT(int64(limit)).OFFSET(int64(offset))
+
+	var results []struct {
+		model.Tracks
+		model.TrackFiles
+	}
+	err := stmt.QueryContext(ctx, r.db.TxOrDB(ctx), &results)
+	if err != nil {
+		if errors.Is(err, qrm.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("search tracks: %w", err)
+	}
+
+	entities := make([]*track.TrackWithFile, len(results))
+	for i, r := range results {
+		entities[i] = &track.TrackWithFile{
+			Track:     *toTrackEntity(&r.Tracks),
+			TrackFile: *toTrackFileEntity(&r.TrackFiles),
+		}
+	}
+	return entities, nil
+}
+
+func (r *TrackRepositoryImpl) List(ctx context.Context, offset, limit int32) ([]*track.TrackWithFile, error) {
+	stmt := sqlite.SELECT(
+		table.Tracks.AllColumns,
+		table.TrackFiles.AllColumns,
+	).FROM(
+		table.TrackFiles.INNER_JOIN(table.Tracks,
+			table.TrackFiles.AudioHash.EQ(table.Tracks.AudioHash)),
+	).ORDER_BY(
+		table.TrackFiles.Artist.ASC(),
+		table.TrackFiles.Title.ASC(),
+	).LIMIT(int64(limit)).OFFSET(int64(offset))
+
+	var results []struct {
+		model.Tracks
+		model.TrackFiles
+	}
+	err := stmt.QueryContext(ctx, r.db.TxOrDB(ctx), &results)
+	if err != nil {
+		if errors.Is(err, qrm.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("list tracks: %w", err)
+	}
+
+	entities := make([]*track.TrackWithFile, len(results))
+	for i, r := range results {
+		entities[i] = &track.TrackWithFile{
+			Track:     *toTrackEntity(&r.Tracks),
+			TrackFile: *toTrackFileEntity(&r.TrackFiles),
+		}
+	}
+	return entities, nil
+}
+
+func (r *TrackRepositoryImpl) GetDuplicates(ctx context.Context) ([]track.DuplicateGroup, error) {
+	// Find audio_hashes that have multiple track_files
+	stmt := sqlite.SELECT(
+		table.Tracks.AllColumns,
+		table.TrackFiles.AllColumns,
+	).FROM(
+		table.TrackFiles.INNER_JOIN(table.Tracks,
+			table.TrackFiles.AudioHash.EQ(table.Tracks.AudioHash)),
+	).WHERE(
+		table.TrackFiles.AudioHash.IN(
+			sqlite.SELECT(table.TrackFiles.AudioHash).
+				FROM(table.TrackFiles).
+				GROUP_BY(table.TrackFiles.AudioHash).
+				HAVING(sqlite.COUNT(table.TrackFiles.ID).GT(sqlite.Int(1))),
+		),
+	).ORDER_BY(
+		table.TrackFiles.AudioHash.ASC(),
+		table.TrackFiles.FilePath.ASC(),
+	)
+
+	var results []struct {
+		model.Tracks
+		model.TrackFiles
+	}
+	err := stmt.QueryContext(ctx, r.db.TxOrDB(ctx), &results)
+	if err != nil {
+		if errors.Is(err, qrm.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("get duplicates: %w", err)
+	}
+
+	groups := make(map[string]*track.DuplicateGroup)
+	var order []string
+	for _, r := range results {
+		hash := derefStr(r.Tracks.AudioHash)
+		g, ok := groups[hash]
+		if !ok {
+			g = &track.DuplicateGroup{AudioHash: hash}
+			groups[hash] = g
+			order = append(order, hash)
+		}
+		g.Files = append(g.Files, toTrackFileEntity(&r.TrackFiles))
+	}
+
+	result := make([]track.DuplicateGroup, len(order))
+	for i, hash := range order {
+		result[i] = *groups[hash]
+	}
+	return result, nil
+}
+
+func (r *TrackRepositoryImpl) DeleteByAudioHash(ctx context.Context, audioHash string) error {
+	stmt := table.Tracks.DELETE().WHERE(
+		table.Tracks.AudioHash.EQ(sqlite.String(audioHash)),
+	)
+	_, err := stmt.ExecContext(ctx, r.db.TxOrDB(ctx))
+	if err != nil {
+		return fmt.Errorf("delete track: %w", err)
+	}
+	return nil
+}
+
+func (r *TrackRepositoryImpl) DeleteTrackFileByPath(ctx context.Context, filePath string) error {
+	stmt := table.TrackFiles.DELETE().WHERE(
+		table.TrackFiles.FilePath.EQ(sqlite.String(filePath)),
+	)
+	_, err := stmt.ExecContext(ctx, r.db.TxOrDB(ctx))
+	if err != nil {
+		return fmt.Errorf("delete track file: %w", err)
+	}
+	return nil
+}
+
+// Conversion helpers
+
+func derefStr(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func strPtr(s string) *string {
+	return &s
+}
+
+func toTrackModel(t *track.Track) model.Tracks {
+	return model.Tracks{
+		AudioHash:  &t.AudioHash,
+		DurationMs: t.DurationMs,
+		Rating:     t.Rating,
+		Color:      t.Color,
+		Energy:     t.Energy,
+	}
+}
+
+func toTrackEntity(m *model.Tracks) *track.Track {
+	return &track.Track{
+		AudioHash:  derefStr(m.AudioHash),
+		DurationMs: m.DurationMs,
+		Rating:     m.Rating,
+		Color:      m.Color,
+		Energy:     m.Energy,
+		CreatedAt:  m.CreatedAt,
+		UpdatedAt:  m.UpdatedAt,
+	}
+}
+
+func toTrackFileModel(tf *track.TrackFile) model.TrackFiles {
+	m := model.TrackFiles{
+		AudioHash:      tf.AudioHash,
+		FilePath:       tf.FilePath,
+		FileName:       tf.FileName,
+		FileSize:       tf.FileSize,
+		FileModifiedAt: tf.FileModifiedAt,
+		Title:          tf.Title,
+		Artist:         tf.Artist,
+		Album:          tf.Album,
+		AlbumArtist:    tf.AlbumArtist,
+		Genre:          tf.Genre,
+		Year:           tf.Year,
+		TrackNumber:    tf.TrackNumber,
+		Key:            tf.Key,
+		Bitrate:        tf.Bitrate,
+		SampleRate:     tf.SampleRate,
+		Channels:       tf.Channels,
+		Comment:        tf.Comment,
+		Label:          tf.Label,
+		Remixer:        tf.Remixer,
+		HasArtwork:     tf.HasArtwork,
+	}
+	if tf.BPM != nil {
+		bpm32 := float32(*tf.BPM)
+		m.Bpm = &bpm32
+	}
+	return m
+}
+
+func toTrackFileEntity(m *model.TrackFiles) *track.TrackFile {
+	tf := &track.TrackFile{
+		AudioHash:      m.AudioHash,
+		FilePath:       m.FilePath,
+		FileName:       m.FileName,
+		FileSize:       m.FileSize,
+		FileModifiedAt: m.FileModifiedAt,
+		Title:          m.Title,
+		Artist:         m.Artist,
+		Album:          m.Album,
+		AlbumArtist:    m.AlbumArtist,
+		Genre:          m.Genre,
+		Year:           m.Year,
+		TrackNumber:    m.TrackNumber,
+		Key:            m.Key,
+		Bitrate:        m.Bitrate,
+		SampleRate:     m.SampleRate,
+		Channels:       m.Channels,
+		Comment:        m.Comment,
+		Label:          m.Label,
+		Remixer:        m.Remixer,
+		HasArtwork:     m.HasArtwork,
+		CreatedAt:      m.CreatedAt,
+	}
+	if m.ID != nil {
+		tf.ID = *m.ID
+	}
+	if m.Bpm != nil {
+		bpm64 := float64(*m.Bpm)
+		tf.BPM = &bpm64
+	}
+	return tf
+}
