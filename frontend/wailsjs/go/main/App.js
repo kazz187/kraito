@@ -50,6 +50,10 @@ export function RemoveLibraryPath(arg1) {
   return window['go']['main']['App']['RemoveLibraryPath'](arg1);
 }
 
+export function RescanTrack(arg1) {
+  return window['go']['main']['App']['RescanTrack'](arg1);
+}
+
 export function ScanLibrary() {
   return window['go']['main']['App']['ScanLibrary']();
 }
@@ -60,6 +64,10 @@ export function SearchTracks(arg1, arg2, arg3) {
 
 export function SelectDirectory() {
   return window['go']['main']['App']['SelectDirectory']();
+}
+
+export function StartFileDrag(arg1) {
+  return window['go']['main']['App']['StartFileDrag'](arg1);
 }
 
 export function UpdateTrack(arg1) {

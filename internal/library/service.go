@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 
 	"kraito/internal/audiohash"
@@ -142,6 +143,20 @@ func (s *Service) GenerateWaveforms(ctx context.Context, progressFn func(Wavefor
 	}
 
 	return nil
+}
+
+func (s *Service) RescanFile(ctx context.Context, filePath string) error {
+	info, err := os.Stat(filePath)
+	if err != nil {
+		return fmt.Errorf("stat file: %w", err)
+	}
+	file := scanner.FileInfo{
+		Path:       filePath,
+		Name:       filepath.Base(filePath),
+		Size:       info.Size(),
+		ModifiedAt: info.ModTime().UTC().Format("2006-01-02 15:04:05"),
+	}
+	return s.processFile(ctx, file)
 }
 
 func (s *Service) processFile(ctx context.Context, file scanner.FileInfo) error {

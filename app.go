@@ -132,6 +132,11 @@ func (a *App) GetWaveform(audioHash string) (*waveform.WaveformResponse, error) 
 	}, nil
 }
 
+// RescanTrack re-reads metadata for a single track file
+func (a *App) RescanTrack(filePath string) error {
+	return a.libService.RescanFile(a.ctx, filePath)
+}
+
 // GenerateWaveforms generates waveform data for all tracks asynchronously
 func (a *App) GenerateWaveforms() error {
 	go func() {

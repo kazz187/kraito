@@ -28,10 +28,14 @@ export function GetWaveform(arg1:string):Promise<waveform.WaveformResponse>;
 
 export function RemoveLibraryPath(arg1:number):Promise<void>;
 
+export function RescanTrack(arg1:string):Promise<void>;
+
 export function ScanLibrary():Promise<void>;
 
 export function SearchTracks(arg1:string,arg2:number,arg3:number):Promise<Array<track.TrackWithFile>>;
 
 export function SelectDirectory():Promise<string>;
+
+export function StartFileDrag(arg1:string):Promise<void>;
 
 export function UpdateTrack(arg1:track.TrackUpdate):Promise<void>;

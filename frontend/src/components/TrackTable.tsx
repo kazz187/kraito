@@ -6,15 +6,23 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { formatDuration } from "@/lib/format";
 import { track } from "../../wailsjs/go/models";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { StartFileDrag } from "../../wailsjs/go/main/App";
+import { ArrowDown, ArrowUp, RefreshCw } from "lucide-react";
 
 interface TrackTableProps {
   tracks: track.TrackWithFile[];
   selectedAudioHash: string | null;
   onSelect: (track: track.TrackWithFile) => void;
+  onRescanTrack: (track: track.TrackWithFile) => void;
   sortField: string;
   sortAsc: boolean;
   onSort: (field: string) => void;
@@ -32,10 +40,16 @@ const COLUMNS = [
   { key: "energy", label: "Energy", align: "center" as const },
 ];
 
+function handleDragStart(e: React.DragEvent, t: track.TrackWithFile) {
+  e.preventDefault();
+  StartFileDrag(t.filePath);
+}
+
 export function TrackTable({
   tracks,
   selectedAudioHash,
   onSelect,
+  onRescanTrack,
   sortField,
   sortAsc,
   onSort,
@@ -72,47 +86,58 @@ export function TrackTable({
         </TableHeader>
         <TableBody>
           {tracks.map((t) => (
-            <TableRow
-              key={t.audioHash + t.fileId}
-              className={`cursor-pointer text-xs ${
-                selectedAudioHash === t.audioHash
-                  ? "bg-accent"
-                  : "hover:bg-accent/50"
-              }`}
-              onClick={() => onSelect(t)}
-            >
-              <TableCell className="max-w-[200px] truncate">
-                {t.color && (
-                  <span
-                    className="inline-block w-2 h-2 rounded-full mr-1.5"
-                    style={{ backgroundColor: t.color }}
-                  />
-                )}
-                {t.title || t.fileName}
-              </TableCell>
-              <TableCell className="text-muted-foreground max-w-[150px] truncate">
-                {t.artist || "-"}
-              </TableCell>
-              <TableCell className="text-muted-foreground max-w-[150px] truncate">
-                {t.album || "-"}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {t.bpm ? t.bpm.toFixed(1) : "-"}
-              </TableCell>
-              <TableCell>{t.key || "-"}</TableCell>
-              <TableCell className="text-muted-foreground max-w-[100px] truncate">
-                {t.genre || "-"}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {formatDuration(t.durationMs)}
-              </TableCell>
-              <TableCell className="text-center">
-                {t.rating > 0 ? "★".repeat(t.rating) : "-"}
-              </TableCell>
-              <TableCell className="text-center">
-                {t.energy > 0 ? t.energy : "-"}
-              </TableCell>
-            </TableRow>
+            <ContextMenu key={t.audioHash + t.fileId}>
+              <ContextMenuTrigger asChild>
+                <TableRow
+                  draggable
+                  className={`cursor-pointer text-xs select-none ${
+                    selectedAudioHash === t.audioHash
+                      ? "bg-accent"
+                      : "hover:bg-accent/50"
+                  }`}
+                  onClick={() => onSelect(t)}
+                  onDragStart={(e) => handleDragStart(e, t)}
+                >
+                  <TableCell className="max-w-[200px] truncate">
+                    {t.color && (
+                      <span
+                        className="inline-block w-2 h-2 rounded-full mr-1.5"
+                        style={{ backgroundColor: t.color }}
+                      />
+                    )}
+                    {t.title || t.fileName}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground max-w-[150px] truncate">
+                    {t.artist || "-"}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground max-w-[150px] truncate">
+                    {t.album || "-"}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {t.bpm ? t.bpm.toFixed(1) : "-"}
+                  </TableCell>
+                  <TableCell>{t.key || "-"}</TableCell>
+                  <TableCell className="text-muted-foreground max-w-[100px] truncate">
+                    {t.genre || "-"}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatDuration(t.durationMs)}
+                  </TableCell>
+                  <TableCell className="text-center">
+                    {t.rating > 0 ? "★".repeat(t.rating) : "-"}
+                  </TableCell>
+                  <TableCell className="text-center">
+                    {t.energy > 0 ? t.energy : "-"}
+                  </TableCell>
+                </TableRow>
+              </ContextMenuTrigger>
+              <ContextMenuContent>
+                <ContextMenuItem onClick={() => onRescanTrack(t)}>
+                  <RefreshCw className="w-4 h-4" />
+                  Rescan Tags
+                </ContextMenuItem>
+              </ContextMenuContent>
+            </ContextMenu>
           ))}
           {tracks.length === 0 && (
             <TableRow>

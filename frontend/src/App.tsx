@@ -10,6 +10,7 @@ import {
   GetDistinctKeys,
   GetDistinctGenres,
   GenerateWaveforms,
+  RescanTrack,
 } from "../wailsjs/go/main/App";
 import { librarypath, track } from "../wailsjs/go/models";
 import { EventsOn } from "../wailsjs/runtime/runtime";
@@ -173,6 +174,15 @@ function App() {
     }
   }
 
+  async function handleRescanTrack(t: track.TrackWithFile) {
+    try {
+      await RescanTrack(t.filePath);
+      await loadTracks();
+    } catch (e) {
+      console.error("Rescan track failed:", e);
+    }
+  }
+
   async function generateWaveforms() {
     try {
       await GenerateWaveforms();
@@ -232,6 +242,7 @@ function App() {
               tracks={tracks}
               selectedAudioHash={selectedTrack?.audioHash || null}
               onSelect={setSelectedTrack}
+              onRescanTrack={handleRescanTrack}
               sortField={sortField}
               sortAsc={sortAsc}
               onSort={handleSort}
