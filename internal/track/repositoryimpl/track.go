@@ -33,7 +33,7 @@ func (r *TrackRepositoryImpl) UpsertTrack(ctx context.Context, t *track.Track) e
 		MODEL(m).
 		ON_CONFLICT(table.Tracks.AudioHash).
 		DO_UPDATE(sqlite.SET(
-			table.Tracks.DurationMs.SET(sqlite.IntegerColumn("excluded.duration_ms")),
+			table.Tracks.DurationMs.SET(table.Tracks.EXCLUDED.DurationMs),
 			table.Tracks.UpdatedAt.SET(sqlite.String(now)),
 		))
 
@@ -53,26 +53,26 @@ func (r *TrackRepositoryImpl) UpsertTrackFile(ctx context.Context, tf *track.Tra
 		MODEL(m).
 		ON_CONFLICT(table.TrackFiles.FilePath).
 		DO_UPDATE(sqlite.SET(
-			table.TrackFiles.AudioHash.SET(sqlite.StringColumn("excluded.audio_hash")),
-			table.TrackFiles.FileName.SET(sqlite.StringColumn("excluded.file_name")),
-			table.TrackFiles.FileSize.SET(sqlite.IntegerColumn("excluded.file_size")),
-			table.TrackFiles.FileModifiedAt.SET(sqlite.StringColumn("excluded.file_modified_at")),
-			table.TrackFiles.Title.SET(sqlite.StringColumn("excluded.title")),
-			table.TrackFiles.Artist.SET(sqlite.StringColumn("excluded.artist")),
-			table.TrackFiles.Album.SET(sqlite.StringColumn("excluded.album")),
-			table.TrackFiles.AlbumArtist.SET(sqlite.StringColumn("excluded.album_artist")),
-			table.TrackFiles.Genre.SET(sqlite.StringColumn("excluded.genre")),
-			table.TrackFiles.Year.SET(sqlite.IntegerColumn("excluded.year")),
-			table.TrackFiles.TrackNumber.SET(sqlite.IntegerColumn("excluded.track_number")),
-			table.TrackFiles.Bpm.SET(sqlite.FloatColumn("excluded.bpm")),
-			table.TrackFiles.Key.SET(sqlite.StringColumn("excluded.key")),
-			table.TrackFiles.Bitrate.SET(sqlite.IntegerColumn("excluded.bitrate")),
-			table.TrackFiles.SampleRate.SET(sqlite.IntegerColumn("excluded.sample_rate")),
-			table.TrackFiles.Channels.SET(sqlite.IntegerColumn("excluded.channels")),
-			table.TrackFiles.Comment.SET(sqlite.StringColumn("excluded.comment")),
-			table.TrackFiles.Label.SET(sqlite.StringColumn("excluded.label")),
-			table.TrackFiles.Remixer.SET(sqlite.StringColumn("excluded.remixer")),
-			table.TrackFiles.HasArtwork.SET(sqlite.IntegerColumn("excluded.has_artwork")),
+			table.TrackFiles.AudioHash.SET(table.TrackFiles.EXCLUDED.AudioHash),
+			table.TrackFiles.FileName.SET(table.TrackFiles.EXCLUDED.FileName),
+			table.TrackFiles.FileSize.SET(table.TrackFiles.EXCLUDED.FileSize),
+			table.TrackFiles.FileModifiedAt.SET(table.TrackFiles.EXCLUDED.FileModifiedAt),
+			table.TrackFiles.Title.SET(table.TrackFiles.EXCLUDED.Title),
+			table.TrackFiles.Artist.SET(table.TrackFiles.EXCLUDED.Artist),
+			table.TrackFiles.Album.SET(table.TrackFiles.EXCLUDED.Album),
+			table.TrackFiles.AlbumArtist.SET(table.TrackFiles.EXCLUDED.AlbumArtist),
+			table.TrackFiles.Genre.SET(table.TrackFiles.EXCLUDED.Genre),
+			table.TrackFiles.Year.SET(table.TrackFiles.EXCLUDED.Year),
+			table.TrackFiles.TrackNumber.SET(table.TrackFiles.EXCLUDED.TrackNumber),
+			table.TrackFiles.Bpm.SET(table.TrackFiles.EXCLUDED.Bpm),
+			table.TrackFiles.Key.SET(table.TrackFiles.EXCLUDED.Key),
+			table.TrackFiles.Bitrate.SET(table.TrackFiles.EXCLUDED.Bitrate),
+			table.TrackFiles.SampleRate.SET(table.TrackFiles.EXCLUDED.SampleRate),
+			table.TrackFiles.Channels.SET(table.TrackFiles.EXCLUDED.Channels),
+			table.TrackFiles.Comment.SET(table.TrackFiles.EXCLUDED.Comment),
+			table.TrackFiles.Label.SET(table.TrackFiles.EXCLUDED.Label),
+			table.TrackFiles.Remixer.SET(table.TrackFiles.EXCLUDED.Remixer),
+			table.TrackFiles.HasArtwork.SET(table.TrackFiles.EXCLUDED.HasArtwork),
 		))
 
 	_, err := stmt.ExecContext(ctx, r.db.TxOrDB(ctx))
@@ -134,10 +134,7 @@ func (r *TrackRepositoryImpl) Search(ctx context.Context, query string, offset, 
 
 	entities := make([]*track.TrackWithFile, len(results))
 	for i, r := range results {
-		entities[i] = &track.TrackWithFile{
-			Track:     *toTrackEntity(&r.Tracks),
-			TrackFile: *toTrackFileEntity(&r.TrackFiles),
-		}
+		entities[i] = toTrackWithFile(&r.Tracks, &r.TrackFiles)
 	}
 	return entities, nil
 }
@@ -168,10 +165,7 @@ func (r *TrackRepositoryImpl) List(ctx context.Context, offset, limit int32) ([]
 
 	entities := make([]*track.TrackWithFile, len(results))
 	for i, r := range results {
-		entities[i] = &track.TrackWithFile{
-			Track:     *toTrackEntity(&r.Tracks),
-			TrackFile: *toTrackFileEntity(&r.TrackFiles),
-		}
+		entities[i] = toTrackWithFile(&r.Tracks, &r.TrackFiles)
 	}
 	return entities, nil
 }
@@ -259,10 +253,6 @@ func derefStr(s *string) string {
 	return *s
 }
 
-func strPtr(s string) *string {
-	return &s
-}
-
 func toTrackModel(t *track.Track) model.Tracks {
 	return model.Tracks{
 		AudioHash:  &t.AudioHash,
@@ -313,6 +303,46 @@ func toTrackFileModel(tf *track.TrackFile) model.TrackFiles {
 		m.Bpm = &bpm32
 	}
 	return m
+}
+
+func toTrackWithFile(t *model.Tracks, tf *model.TrackFiles) *track.TrackWithFile {
+	twf := &track.TrackWithFile{
+		AudioHash:      derefStr(t.AudioHash),
+		DurationMs:     t.DurationMs,
+		Rating:         t.Rating,
+		Color:          t.Color,
+		Energy:         t.Energy,
+		TrackCreatedAt: t.CreatedAt,
+		TrackUpdatedAt: t.UpdatedAt,
+		FilePath:       tf.FilePath,
+		FileName:       tf.FileName,
+		FileSize:       tf.FileSize,
+		FileModifiedAt: tf.FileModifiedAt,
+		Title:          tf.Title,
+		Artist:         tf.Artist,
+		Album:          tf.Album,
+		AlbumArtist:    tf.AlbumArtist,
+		Genre:          tf.Genre,
+		Year:           tf.Year,
+		TrackNumber:    tf.TrackNumber,
+		Key:            tf.Key,
+		Bitrate:        tf.Bitrate,
+		SampleRate:     tf.SampleRate,
+		Channels:       tf.Channels,
+		Comment:        tf.Comment,
+		Label:          tf.Label,
+		Remixer:        tf.Remixer,
+		HasArtwork:     tf.HasArtwork,
+		FileCreatedAt:  tf.CreatedAt,
+	}
+	if tf.ID != nil {
+		twf.FileID = *tf.ID
+	}
+	if tf.Bpm != nil {
+		bpm64 := float64(*tf.Bpm)
+		twf.BPM = &bpm64
+	}
+	return twf
 }
 
 func toTrackFileEntity(m *model.TrackFiles) *track.TrackFile {

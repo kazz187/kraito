@@ -37,8 +37,35 @@ type TrackFile struct {
 }
 
 type TrackWithFile struct {
-	Track
-	TrackFile
+	AudioHash      string   `json:"audioHash"`
+	DurationMs     *int32   `json:"durationMs"`
+	Rating         int32    `json:"rating"`
+	Color          string   `json:"color"`
+	Energy         int32    `json:"energy"`
+	TrackCreatedAt string   `json:"trackCreatedAt"`
+	TrackUpdatedAt string   `json:"trackUpdatedAt"`
+	FileID         int32    `json:"fileId"`
+	FilePath       string   `json:"filePath"`
+	FileName       string   `json:"fileName"`
+	FileSize       int32    `json:"fileSize"`
+	FileModifiedAt string   `json:"fileModifiedAt"`
+	Title          *string  `json:"title"`
+	Artist         *string  `json:"artist"`
+	Album          *string  `json:"album"`
+	AlbumArtist    *string  `json:"albumArtist"`
+	Genre          *string  `json:"genre"`
+	Year           *int32   `json:"year"`
+	TrackNumber    *int32   `json:"trackNumber"`
+	BPM            *float64 `json:"bpm"`
+	Key            *string  `json:"key"`
+	Bitrate        *int32   `json:"bitrate"`
+	SampleRate     *int32   `json:"sampleRate"`
+	Channels       *int32   `json:"channels"`
+	Comment        *string  `json:"comment"`
+	Label          *string  `json:"label"`
+	Remixer        *string  `json:"remixer"`
+	HasArtwork     int32    `json:"hasArtwork"`
+	FileCreatedAt  string   `json:"fileCreatedAt"`
 }
 
 type DuplicateGroup struct {
