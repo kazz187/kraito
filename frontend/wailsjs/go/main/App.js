@@ -14,6 +14,22 @@ export function DeleteTrackFile(arg1) {
   return window['go']['main']['App']['DeleteTrackFile'](arg1);
 }
 
+export function FilterTracks(arg1) {
+  return window['go']['main']['App']['FilterTracks'](arg1);
+}
+
+export function GenerateWaveforms() {
+  return window['go']['main']['App']['GenerateWaveforms']();
+}
+
+export function GetDistinctGenres() {
+  return window['go']['main']['App']['GetDistinctGenres']();
+}
+
+export function GetDistinctKeys() {
+  return window['go']['main']['App']['GetDistinctKeys']();
+}
+
 export function GetDuplicates() {
   return window['go']['main']['App']['GetDuplicates']();
 }
@@ -24,6 +40,10 @@ export function GetLibraryPaths() {
 
 export function GetTracks(arg1, arg2) {
   return window['go']['main']['App']['GetTracks'](arg1, arg2);
+}
+
+export function GetWaveform(arg1) {
+  return window['go']['main']['App']['GetWaveform'](arg1);
 }
 
 export function RemoveLibraryPath(arg1) {
@@ -40,4 +60,8 @@ export function SearchTracks(arg1, arg2, arg3) {
 
 export function SelectDirectory() {
   return window['go']['main']['App']['SelectDirectory']();
+}
+
+export function UpdateTrack(arg1) {
+  return window['go']['main']['App']['UpdateTrack'](arg1);
 }

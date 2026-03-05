@@ -244,6 +244,205 @@ func (r *TrackRepositoryImpl) DeleteTrackFileByPath(ctx context.Context, filePat
 	return nil
 }
 
+func (r *TrackRepositoryImpl) UpdateTrack(ctx context.Context, u *track.TrackUpdate) error {
+	now := time.Now().UTC().Format("2006-01-02 15:04:05")
+	stmt := table.Tracks.UPDATE(
+		table.Tracks.Rating,
+		table.Tracks.Color,
+		table.Tracks.Energy,
+		table.Tracks.UpdatedAt,
+	).SET(
+		u.Rating,
+		u.Color,
+		u.Energy,
+		now,
+	).WHERE(
+		table.Tracks.AudioHash.EQ(sqlite.String(u.AudioHash)),
+	)
+
+	_, err := stmt.ExecContext(ctx, r.db.TxOrDB(ctx))
+	if err != nil {
+		return fmt.Errorf("update track: %w", err)
+	}
+	return nil
+}
+
+func (r *TrackRepositoryImpl) FilterTracks(ctx context.Context, f *track.TrackFilter) (*track.TrackListResult, error) {
+	join := table.TrackFiles.INNER_JOIN(table.Tracks,
+		table.TrackFiles.AudioHash.EQ(table.Tracks.AudioHash))
+
+	var conditions []sqlite.BoolExpression
+
+	if f.Query != "" {
+		pattern := "%" + f.Query + "%"
+		conditions = append(conditions,
+			table.TrackFiles.Title.LIKE(sqlite.String(pattern)).OR(
+				table.TrackFiles.Artist.LIKE(sqlite.String(pattern))).OR(
+				table.TrackFiles.Album.LIKE(sqlite.String(pattern))).OR(
+				table.TrackFiles.FileName.LIKE(sqlite.String(pattern))),
+		)
+	}
+	if f.BPMMin != nil {
+		conditions = append(conditions, table.TrackFiles.Bpm.GT_EQ(sqlite.Float(float64(*f.BPMMin))))
+	}
+	if f.BPMMax != nil {
+		conditions = append(conditions, table.TrackFiles.Bpm.LT_EQ(sqlite.Float(float64(*f.BPMMax))))
+	}
+	if len(f.Keys) > 0 {
+		exprs := make([]sqlite.Expression, len(f.Keys))
+		for i, k := range f.Keys {
+			exprs[i] = sqlite.String(k)
+		}
+		conditions = append(conditions, table.TrackFiles.Key.IN(exprs...))
+	}
+	if len(f.Genres) > 0 {
+		exprs := make([]sqlite.Expression, len(f.Genres))
+		for i, g := range f.Genres {
+			exprs[i] = sqlite.String(g)
+		}
+		conditions = append(conditions, table.TrackFiles.Genre.IN(exprs...))
+	}
+	if f.MinRating != nil {
+		conditions = append(conditions, table.Tracks.Rating.GT_EQ(sqlite.Int32(*f.MinRating)))
+	}
+
+	var where sqlite.BoolExpression
+	if len(conditions) > 0 {
+		where = conditions[0]
+		for _, c := range conditions[1:] {
+			where = where.AND(c)
+		}
+	}
+
+	// Count query
+	countStmt := sqlite.SELECT(sqlite.COUNT(sqlite.STAR).AS("count")).FROM(join)
+	if where != nil {
+		countStmt = countStmt.WHERE(where)
+	}
+
+	var countResult struct{ Count int64 }
+	err := countStmt.QueryContext(ctx, r.db.TxOrDB(ctx), &countResult)
+	if err != nil && !errors.Is(err, qrm.ErrNoRows) {
+		return nil, fmt.Errorf("filter tracks count: %w", err)
+	}
+
+	// Data query
+	dataStmt := sqlite.SELECT(
+		table.Tracks.AllColumns,
+		table.TrackFiles.AllColumns,
+	).FROM(join)
+	if where != nil {
+		dataStmt = dataStmt.WHERE(where)
+	}
+
+	orderCol := r.sortColumn(f.SortField)
+	if f.SortAsc {
+		dataStmt = dataStmt.ORDER_BY(orderCol.ASC())
+	} else {
+		dataStmt = dataStmt.ORDER_BY(orderCol.DESC())
+	}
+
+	limit := int64(f.Limit)
+	if limit <= 0 {
+		limit = 200
+	}
+	dataStmt = dataStmt.LIMIT(limit).OFFSET(int64(f.Offset))
+
+	var results []struct {
+		model.Tracks
+		model.TrackFiles
+	}
+	err = dataStmt.QueryContext(ctx, r.db.TxOrDB(ctx), &results)
+	if err != nil && !errors.Is(err, qrm.ErrNoRows) {
+		return nil, fmt.Errorf("filter tracks: %w", err)
+	}
+
+	entities := make([]*track.TrackWithFile, len(results))
+	for i, r := range results {
+		entities[i] = toTrackWithFile(&r.Tracks, &r.TrackFiles)
+	}
+
+	return &track.TrackListResult{
+		Tracks:     entities,
+		TotalCount: countResult.Count,
+	}, nil
+}
+
+func (r *TrackRepositoryImpl) sortColumn(field string) sqlite.Column {
+	switch field {
+	case "title":
+		return table.TrackFiles.Title
+	case "artist":
+		return table.TrackFiles.Artist
+	case "album":
+		return table.TrackFiles.Album
+	case "bpm":
+		return table.TrackFiles.Bpm
+	case "key":
+		return table.TrackFiles.Key
+	case "genre":
+		return table.TrackFiles.Genre
+	case "duration":
+		return table.Tracks.DurationMs
+	case "rating":
+		return table.Tracks.Rating
+	case "energy":
+		return table.Tracks.Energy
+	default:
+		return table.TrackFiles.Artist
+	}
+}
+
+func (r *TrackRepositoryImpl) DistinctKeys(ctx context.Context) ([]string, error) {
+	stmt := sqlite.SELECT(table.TrackFiles.Key).
+		FROM(table.TrackFiles).
+		WHERE(table.TrackFiles.Key.IS_NOT_NULL()).
+		GROUP_BY(table.TrackFiles.Key).
+		ORDER_BY(table.TrackFiles.Key.ASC())
+
+	var results []model.TrackFiles
+	err := stmt.QueryContext(ctx, r.db.TxOrDB(ctx), &results)
+	if err != nil {
+		if errors.Is(err, qrm.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("distinct keys: %w", err)
+	}
+
+	keys := make([]string, 0, len(results))
+	for _, r := range results {
+		if r.Key != nil && *r.Key != "" {
+			keys = append(keys, *r.Key)
+		}
+	}
+	return keys, nil
+}
+
+func (r *TrackRepositoryImpl) DistinctGenres(ctx context.Context) ([]string, error) {
+	stmt := sqlite.SELECT(table.TrackFiles.Genre).
+		FROM(table.TrackFiles).
+		WHERE(table.TrackFiles.Genre.IS_NOT_NULL()).
+		GROUP_BY(table.TrackFiles.Genre).
+		ORDER_BY(table.TrackFiles.Genre.ASC())
+
+	var results []model.TrackFiles
+	err := stmt.QueryContext(ctx, r.db.TxOrDB(ctx), &results)
+	if err != nil {
+		if errors.Is(err, qrm.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("distinct genres: %w", err)
+	}
+
+	genres := make([]string, 0, len(results))
+	for _, r := range results {
+		if r.Genre != nil && *r.Genre != "" {
+			genres = append(genres, *r.Genre)
+		}
+	}
+	return genres, nil
+}
+
 // Conversion helpers
 
 func derefStr(s *string) string {

@@ -72,3 +72,28 @@ type DuplicateGroup struct {
 	AudioHash string
 	Files     []*TrackFile
 }
+
+type TrackFilter struct {
+	Query     string   `json:"query"`
+	BPMMin    *float64 `json:"bpmMin"`
+	BPMMax    *float64 `json:"bpmMax"`
+	Keys      []string `json:"keys"`
+	Genres    []string `json:"genres"`
+	MinRating *int32   `json:"minRating"`
+	SortField string   `json:"sortField"`
+	SortAsc   bool     `json:"sortAsc"`
+	Offset    int32    `json:"offset"`
+	Limit     int32    `json:"limit"`
+}
+
+type TrackListResult struct {
+	Tracks     []*TrackWithFile `json:"tracks"`
+	TotalCount int64            `json:"totalCount"`
+}
+
+type TrackUpdate struct {
+	AudioHash string `json:"audioHash"`
+	Rating    int32  `json:"rating"`
+	Color     string `json:"color"`
+	Energy    int32  `json:"energy"`
+}

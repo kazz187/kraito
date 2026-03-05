@@ -11,21 +11,24 @@ import (
 	"kraito/internal/metadata"
 	"kraito/internal/scanner"
 	"kraito/internal/track"
+	"kraito/internal/waveform"
 	infradb "kraito/pkg/infrastructure/db"
 	"kraito/pkg/infrastructure/jetdb"
 )
 
 type Service struct {
-	db          *jetdb.Jet
-	trackRepo   track.TrackRepository
-	libPathRepo librarypath.LibraryPathRepository
+	db           *jetdb.Jet
+	trackRepo    track.TrackRepository
+	libPathRepo  librarypath.LibraryPathRepository
+	waveformRepo waveform.WaveformRepository
 }
 
-func NewService(db *jetdb.Jet, trackRepo track.TrackRepository, libPathRepo librarypath.LibraryPathRepository) *Service {
+func NewService(db *jetdb.Jet, trackRepo track.TrackRepository, libPathRepo librarypath.LibraryPathRepository, waveformRepo waveform.WaveformRepository) *Service {
 	return &Service{
-		db:          db,
-		trackRepo:   trackRepo,
-		libPathRepo: libPathRepo,
+		db:           db,
+		trackRepo:    trackRepo,
+		libPathRepo:  libPathRepo,
+		waveformRepo: waveformRepo,
 	}
 }
 
@@ -67,6 +70,70 @@ func (s *Service) ScanLibrary(ctx context.Context, progressFn func(ScanProgress)
 		if err := s.processFile(ctx, file); err != nil {
 			progress.Error = err.Error()
 			slog.WarnContext(ctx, "process file failed", "path", file.Path, "error", err)
+		}
+
+		if progressFn != nil {
+			progressFn(progress)
+		}
+	}
+
+	return nil
+}
+
+type WaveformProgress struct {
+	Total   int    `json:"total"`
+	Current int    `json:"current"`
+	Error   string `json:"error,omitempty"`
+}
+
+func (s *Service) GenerateWaveforms(ctx context.Context, progressFn func(WaveformProgress)) error {
+	// Get all tracks that don't have waveforms yet
+	result, err := s.trackRepo.FilterTracks(ctx, &track.TrackFilter{Limit: 10000})
+	if err != nil {
+		return fmt.Errorf("list tracks for waveforms: %w", err)
+	}
+
+	total := len(result.Tracks)
+	for i, t := range result.Tracks {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+
+		progress := WaveformProgress{
+			Total:   total,
+			Current: i + 1,
+		}
+
+		exists, err := s.waveformRepo.Exists(ctx, t.AudioHash)
+		if err != nil {
+			progress.Error = err.Error()
+			slog.WarnContext(ctx, "check waveform exists failed", "audioHash", t.AudioHash, "error", err)
+			if progressFn != nil {
+				progressFn(progress)
+			}
+			continue
+		}
+		if exists {
+			if progressFn != nil {
+				progressFn(progress)
+			}
+			continue
+		}
+
+		wf, err := waveform.Generate(t.FilePath)
+		if err != nil {
+			progress.Error = err.Error()
+			slog.WarnContext(ctx, "generate waveform failed", "path", t.FilePath, "error", err)
+			if progressFn != nil {
+				progressFn(progress)
+			}
+			continue
+		}
+
+		wf.AudioHash = t.AudioHash
+		if err := s.waveformRepo.Upsert(ctx, wf); err != nil {
+			progress.Error = err.Error()
+			slog.WarnContext(ctx, "save waveform failed", "audioHash", t.AudioHash, "error", err)
 		}
 
 		if progressFn != nil {

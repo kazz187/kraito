@@ -9,6 +9,7 @@ import (
 	"kraito/internal/library"
 	libpathimpl "kraito/internal/librarypath/repositoryimpl"
 	trackimpl "kraito/internal/track/repositoryimpl"
+	waveformimpl "kraito/internal/waveform/repositoryimpl"
 	"kraito/pkg/infrastructure/jetdb"
 
 	"github.com/wailsapp/wails/v2"
@@ -34,9 +35,10 @@ func main() {
 
 	trackRepo := trackimpl.NewTrackRepositoryImpl(db)
 	libPathRepo := libpathimpl.NewLibraryPathRepositoryImpl(db)
-	libService := library.NewService(db, trackRepo, libPathRepo)
+	waveformRepo := waveformimpl.NewWaveformRepositoryImpl(db)
+	libService := library.NewService(db, trackRepo, libPathRepo, waveformRepo)
 
-	app := NewApp(libService, trackRepo, libPathRepo)
+	app := NewApp(libService, trackRepo, libPathRepo, waveformRepo)
 
 	if err := wails.Run(&options.App{
 		Title:  "Kraito",

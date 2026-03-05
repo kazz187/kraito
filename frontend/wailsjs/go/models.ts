@@ -114,6 +114,36 @@ export namespace track {
 		}
 	}
 	
+	export class TrackFilter {
+	    query: string;
+	    bpmMin?: number;
+	    bpmMax?: number;
+	    keys: string[];
+	    genres: string[];
+	    minRating?: number;
+	    sortField: string;
+	    sortAsc: boolean;
+	    offset: number;
+	    limit: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new TrackFilter(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.query = source["query"];
+	        this.bpmMin = source["bpmMin"];
+	        this.bpmMax = source["bpmMax"];
+	        this.keys = source["keys"];
+	        this.genres = source["genres"];
+	        this.minRating = source["minRating"];
+	        this.sortField = source["sortField"];
+	        this.sortAsc = source["sortAsc"];
+	        this.offset = source["offset"];
+	        this.limit = source["limit"];
+	    }
+	}
 	export class TrackWithFile {
 	    audioHash: string;
 	    durationMs?: number;
@@ -180,6 +210,77 @@ export namespace track {
 	        this.remixer = source["remixer"];
 	        this.hasArtwork = source["hasArtwork"];
 	        this.fileCreatedAt = source["fileCreatedAt"];
+	    }
+	}
+	export class TrackListResult {
+	    tracks: TrackWithFile[];
+	    totalCount: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new TrackListResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.tracks = this.convertValues(source["tracks"], TrackWithFile);
+	        this.totalCount = source["totalCount"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class TrackUpdate {
+	    audioHash: string;
+	    rating: number;
+	    color: string;
+	    energy: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new TrackUpdate(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.audioHash = source["audioHash"];
+	        this.rating = source["rating"];
+	        this.color = source["color"];
+	        this.energy = source["energy"];
+	    }
+	}
+
+}
+
+export namespace waveform {
+	
+	export class WaveformResponse {
+	    audioHash: string;
+	    overviewData: number[];
+	    sampleCount: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new WaveformResponse(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.audioHash = source["audioHash"];
+	        this.overviewData = source["overviewData"];
+	        this.sampleCount = source["sampleCount"];
 	    }
 	}
 

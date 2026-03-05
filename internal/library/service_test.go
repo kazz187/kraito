@@ -10,6 +10,7 @@ import (
 	"kraito/internal/library"
 	libpathimpl "kraito/internal/librarypath/repositoryimpl"
 	trackimpl "kraito/internal/track/repositoryimpl"
+	waveformimpl "kraito/internal/waveform/repositoryimpl"
 	"kraito/pkg/infrastructure/jetdb"
 )
 
@@ -39,7 +40,8 @@ func TestScanLibrary(t *testing.T) {
 
 	trackRepo := trackimpl.NewTrackRepositoryImpl(db)
 	libPathRepo := libpathimpl.NewLibraryPathRepositoryImpl(db)
-	svc := library.NewService(db, trackRepo, libPathRepo)
+	waveformRepo := waveformimpl.NewWaveformRepositoryImpl(db)
+	svc := library.NewService(db, trackRepo, libPathRepo, waveformRepo)
 
 	absTestdata, _ := filepath.Abs(testdataDir)
 	if err := libPathRepo.Create(ctx, absTestdata); err != nil {
